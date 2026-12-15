@@ -35,6 +35,12 @@
   "eligible_orders",
   "eligible_spend",
   "last_eligible_order",
+  "shopify_push_section",
+  "shopify_pushed_tier",
+  "shopify_pushed_points",
+  "column_break_push",
+  "shopify_pushed_at",
+  "shopify_push_error",
   "addresses_section",
   "addresses",
   "raw_data_section",
@@ -215,6 +221,44 @@
    "read_only": 1
   },
   {
+   "collapsible": 1,
+   "fieldname": "shopify_push_section",
+   "fieldtype": "Section Break",
+   "label": "Shopify Write-back"
+  },
+  {
+   "fieldname": "shopify_pushed_tier",
+   "fieldtype": "Data",
+   "label": "Pushed Tier",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "shopify_pushed_points",
+   "fieldtype": "Int",
+   "label": "Pushed Points",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_push",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "shopify_pushed_at",
+   "fieldtype": "Datetime",
+   "label": "Last Pushed At",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "shopify_push_error",
+   "fieldtype": "Small Text",
+   "label": "Last Push Error",
+   "no_copy": 1,
+   "read_only": 1
+  },
+  {
    "fieldname": "addresses_section",
    "fieldtype": "Section Break",
    "label": "Addresses"
@@ -248,7 +292,7 @@
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-10-14 18:00:00.000000",
+ "modified": "2026-11-17 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Retainflow",
  "name": "Shopify Customer",

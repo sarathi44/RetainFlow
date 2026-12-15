@@ -11,6 +11,7 @@ from retainflow.shopify_api import (
 	sync_products,
 	test_shopify_connection,
 )
+from retainflow.shopify_push import queue_push_all
 
 DASHBOARD_DOCS = {
 	"Dashboard Chart": ["Shopify Orders Trend"],
@@ -37,6 +38,11 @@ class ShopifySettings(Document):
 	def validate(self):
 		if self.shopify_url:
 			self.shopify_url = clean_shopify_url(self.shopify_url)
+
+	def on_update(self):
+		# first switch-on: bring every existing customer's tags and metafields up to date
+		if self.push_loyalty_to_shopify and self.has_value_changed("push_loyalty_to_shopify"):
+			queue_push_all()
 
 	@frappe.whitelist()
 	def test_connection(self):
@@ -103,3 +109,13 @@ class ShopifySettings(Document):
 		Triggers customer synchronization from Shopify.
 		"""
 		return sync_customers(limit=50)
+
+	@frappe.whitelist()
+	def push_loyalty_now(self):
+		"""
+		Queues a push of every customer's tier tag and loyalty metafields to Shopify.
+		"""
+		if not self.push_loyalty_to_shopify:
+			frappe.throw("Enable 'Push Loyalty to Shopify' first.")
+		queue_push_all(force=True)
+		return {"status": "queued", "message": "Pushing loyalty data to Shopify in the background."}

@@ -35,7 +35,9 @@
   "customer_sync_section",
   "last_customer_sync_time",
   "column_break_customer_sync",
-  "total_customers_synced"
+  "total_customers_synced",
+  "loyalty_push_section",
+  "push_loyalty_to_shopify"
  ],
  "fields": [
   {
@@ -211,6 +213,19 @@
    "read_only": 1
   },
   {
+   "collapsible": 1,
+   "fieldname": "loyalty_push_section",
+   "fieldtype": "Section Break",
+   "label": "Loyalty Write-back"
+  },
+  {
+   "default": "0",
+   "fieldname": "push_loyalty_to_shopify",
+   "fieldtype": "Check",
+   "label": "Push Loyalty to Shopify",
+   "description": "Tag each Shopify customer with their tier tag (Tier Perks) and set the retainflow.points and retainflow.tier customer metafields. The Shopify app needs the write_customers scope."
+  },
+  {
    "fieldname": "last_error_message",
    "fieldtype": "Small Text",
    "label": "Last Error Message",
@@ -221,7 +236,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-10-13 00:00:00.200000",
+ "modified": "2026-11-17 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Retainflow",
  "name": "Shopify Settings",
