@@ -102,6 +102,20 @@ frappe.ui.form.on("Shopify Settings", {
 			}
 		});
 
+		if (frm.doc.push_loyalty_to_shopify) {
+			frm.add_custom_button(__("Push Loyalty to Shopify"), () => {
+				frm.call({
+					method: "push_loyalty_now",
+					doc: frm.doc,
+					callback(r) {
+						if (!r.exc && r.message) {
+							frappe.show_alert({ message: r.message.message, indicator: "green" });
+						}
+					},
+				});
+			});
+		}
+
 		frm.add_custom_button(
 			__("View Shopify Orders"),
 			() => {

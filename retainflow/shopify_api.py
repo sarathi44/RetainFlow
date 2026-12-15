@@ -61,12 +61,14 @@ def get_access_token(shop_url: str, client_id: str, client_secret: str) -> str:
 			f"Please check the Client ID and Client API Secret. Response: {response.text}"
 		)
 
-	token = response.json().get("access_token")
+	data = response.json()
+	token = data.get("access_token")
 	if not token:
 		frappe.throw("Shopify did not return an access token for the given client credentials.")
 
-	# Cache briefly so a sync run does not re-authenticate on every request
-	frappe.cache().set_value(cache_key, token, expires_in_sec=300)
+	# reuse the token until 5 minutes before Shopify expires it (about 24 hours)
+	expires_in = int(data.get("expires_in") or 86399)
+	frappe.cache().set_value(cache_key, token, expires_in_sec=max(expires_in - 300, 60))
 	return token
 
 

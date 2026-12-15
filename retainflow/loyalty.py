@@ -203,6 +203,14 @@ def update_customer(customer: str, settings=None):
 		values.update(tier_downgrade_to=None, tier_downgrade_due=None)
 
 	frappe.db.set_value("Shopify Customer", customer, values, update_modified=False)
+	queue_shopify_push(customer)
+
+
+def queue_shopify_push(customer: str):
+	"""Send the customer's new tier and points to Shopify (when write-back is enabled)."""
+	from retainflow.shopify_push import queue_customer_push
+
+	queue_customer_push(customer)
 
 
 def tier_rank(tier_name: str | None, settings=None) -> int:
@@ -363,6 +371,7 @@ def demote(customer: str, tier: str):
 		{"loyalty_tier": tier, "tier_downgrade_to": None, "tier_downgrade_due": None},
 		update_modified=False,
 	)
+	queue_shopify_push(customer)
 
 
 # --- "Almost there" nudge ---
