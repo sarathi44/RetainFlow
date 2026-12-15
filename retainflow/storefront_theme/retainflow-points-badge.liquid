@@ -1,0 +1,12 @@
+{%- comment -%}
+  RetainFlow points badge. Add to your header with:
+    {% render 'retainflow-points-badge', link: '/pages/rewards' %}
+  Shows the logged-in customer's points balance (pushed by RetainFlow).
+{%- endcomment -%}
+{%- if customer -%}
+  {%- assign rf_points = customer.metafields.retainflow.points.value | default: 0 -%}
+  <a href="{{ link | default: '/pages/rewards' }}" class="rf-badge" style="display:inline-flex;align-items:center;gap:.35em;padding:.25em .7em;border-radius:999px;border:1px solid currentColor;font-size:.85em;text-decoration:none;">
+    <span aria-hidden="true">★</span>
+    <span>{{ rf_points }} pts</span>
+  </a>
+{%- endif -%}

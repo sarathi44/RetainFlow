@@ -4,16 +4,23 @@ Write loyalty state back to Shopify.
 For every Shopify Customer whose tier or points changed, a background job:
 - keeps exactly one tier tag on the Shopify customer (the tier's `shopify_tag`
   from Tier Perks) and removes the tags of other tiers;
-- sets the `retainflow.points` and `retainflow.tier` customer metafields.
+- sets the `retainflow.points` and `retainflow.tier` customer metafields, and
+  `retainflow.summary` (JSON): everything the storefront section shows (next
+  tier and progress, perks, rewards they can afford, unused reward codes...).
 
-What was last pushed is stored on Shopify Customer (`shopify_pushed_*`), so a
-customer is only pushed when something changed. That also stops the loop where
+A hash of what was last pushed is stored on Shopify Customer
+(`shopify_pushed_*`), so a customer is only pushed when something changed. That also stops the loop where
 our own write changes Shopify's `updated_at` and the next sync pulls the
 customer back in.
+
+Liquid reads them as `customer.metafields.retainflow.summary.value`.
 
 Requires the `write_customers` scope on the Shopify app, and is off until
 "Push Loyalty to Shopify" is enabled in Shopify Settings.
 """
+
+import hashlib
+import json
 
 import frappe
 from frappe.utils import cint, now_datetime
@@ -28,9 +35,14 @@ PUSH_FIELDS = [
 	"tags",
 	"loyalty_tier",
 	"loyalty_points",
+	"points_earned",
+	"birthday",
+	"tier_downgrade_to",
+	"tier_downgrade_due",
 	"shopify_pushed_tier",
 	"shopify_pushed_points",
 	"shopify_pushed_at",
+	"shopify_pushed_hash",
 ]
 # a change made while a push is running is picked up by re-checking afterwards
 MAX_PUSH_ROUNDS = 3
@@ -51,11 +63,65 @@ def is_enabled() -> bool:
 	return bool(cint(frappe.db.get_single_value("Shopify Settings", "push_loyalty_to_shopify")))
 
 
+def build_summary(state) -> dict:
+	"""What the storefront section shows for this customer (the `retainflow.summary` metafield)."""
+	from retainflow.api import describe_perks
+	from retainflow.loyalty import get_settings, next_tier_progress
+	from retainflow.rewards import active_codes, describe_option, get_reward_options
+
+	settings = get_settings()
+	shop = frappe.db.get_singles_dict("Shopify Settings")
+	currency = shop.get("currency") or ""
+	points = cint(state.loyalty_points)
+	progress = next_tier_progress(state.name, state.loyalty_tier, settings)
+	perks = [
+		f"{p['label']}: {p['value']}"
+		for p in describe_perks(get_tier_perk(state.loyalty_tier), currency)
+		if p["label"] != "Shopify tag" and p["value"] not in ("None", "Standard", "1×")  # noqa: RUF001
+	]
+	rewards = []
+	if cint(settings.redemption_enabled):
+		rewards = [
+			{
+				"id": r.name,
+				"name": r.reward_name,
+				"description": describe_option(r, currency),
+				"points": cint(r.points_cost),
+				"can_redeem": points >= cint(r.points_cost),
+			}
+			for r in get_reward_options(settings)
+		]
+	return {
+		"points": points,
+		"points_earned": cint(state.points_earned),
+		"tier": state.loyalty_tier or "",
+		"next_tier": progress["next_tier"] or "",
+		"to_next_tier": round(progress["remaining"], 2),
+		"progress_pct": progress["progress_pct"],
+		"basis": progress["basis"],
+		"perks": perks,
+		"rewards": rewards,
+		"codes": active_codes(state.name),
+		"birthday_set": bool(state.birthday),
+		"downgrade_to": state.tier_downgrade_to or "",
+		"downgrade_due": str(state.tier_downgrade_due or ""),
+		"currency": currency,
+		"redeem_online": bool(cint(shop.get("enable_storefront_proxy"))),
+	}
+
+
+def payload_hash(state, summary: dict | None = None) -> str:
+	summary = summary if summary is not None else build_summary(state)
+	raw = json.dumps({"tag": tier_tag(state.loyalty_tier), "summary": summary}, sort_keys=True, default=str)
+	return hashlib.sha1(raw.encode()).hexdigest()
+
+
 def needs_push(customer) -> bool:
 	return (
 		not customer.shopify_pushed_at
 		or (customer.loyalty_tier or "") != (customer.shopify_pushed_tier or "")
 		or cint(customer.loyalty_points) != cint(customer.shopify_pushed_points)
+		or payload_hash(customer) != (customer.shopify_pushed_hash or "")
 	)
 
 
@@ -108,7 +174,8 @@ def push_customer(customer: str) -> bool:
 		if not state or not needs_push(state):
 			return True
 		try:
-			write_customer(state)
+			summary = build_summary(state)
+			write_customer(state, summary)
 		except Exception as e:
 			frappe.log_error(
 				title=f"Shopify loyalty push failed for {customer}", message=frappe.get_traceback()
@@ -126,6 +193,7 @@ def push_customer(customer: str) -> bool:
 				"shopify_pushed_tier": state.loyalty_tier or "",
 				"shopify_pushed_points": cint(state.loyalty_points),
 				"shopify_pushed_at": now_datetime(),
+				"shopify_pushed_hash": payload_hash(state, summary),
 				"shopify_push_error": "",
 			},
 			update_modified=False,
@@ -134,7 +202,7 @@ def push_customer(customer: str) -> bool:
 	return True
 
 
-def write_customer(state):
+def write_customer(state, summary: dict | None = None):
 	"""Make the Shopify customer's tier tag and metafields match `state`."""
 	from retainflow.services import shopify_client
 
@@ -153,7 +221,11 @@ def write_customer(state):
 	if wanted:
 		shopify_client.add_tags(gid, [wanted])
 
-	metafields = {"points": ("number_integer", str(cint(state.loyalty_points)))}
+	summary = summary if summary is not None else build_summary(state)
+	metafields = {
+		"points": ("number_integer", str(cint(state.loyalty_points))),
+		"summary": ("json", json.dumps(summary, default=str)),
+	}
 	if state.loyalty_tier:
 		metafields["tier"] = ("single_line_text_field", state.loyalty_tier)
 	else:

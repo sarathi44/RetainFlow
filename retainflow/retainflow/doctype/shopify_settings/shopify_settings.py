@@ -1,6 +1,8 @@
 # Copyright (c) 2026, Retainflow and contributors
 # For license information, please see license.txt
 
+import os
+
 import frappe
 from frappe.model.document import Document
 
@@ -41,7 +43,10 @@ class ShopifySettings(Document):
 
 	def on_update(self):
 		# first switch-on: bring every existing customer's tags and metafields up to date
-		if self.push_loyalty_to_shopify and self.has_value_changed("push_loyalty_to_shopify"):
+		if self.push_loyalty_to_shopify and (
+			self.has_value_changed("push_loyalty_to_shopify")
+			or self.has_value_changed("enable_storefront_proxy")
+		):
 			queue_push_all()
 
 	@frappe.whitelist()
@@ -119,3 +124,22 @@ class ShopifySettings(Document):
 			frappe.throw("Enable 'Push Loyalty to Shopify' first.")
 		queue_push_all(force=True)
 		return {"status": "queued", "message": "Pushing loyalty data to Shopify in the background."}
+
+	@frappe.whitelist()
+	def register_webhooks(self):
+		"""Subscribe to Shopify order, refund and customer events at the Public Site URL."""
+		from retainflow.webhooks import register_webhooks
+
+		if self.is_dirty():
+			frappe.throw("Please save your changes first.")
+		return register_webhooks()
+
+	@frappe.whitelist()
+	def get_storefront_files(self):
+		"""The theme section and badge snippet the merchant adds to their Shopify theme."""
+		folder = frappe.get_app_path("retainflow", "storefront_theme")
+		files = {}
+		for name in ("retainflow-loyalty.liquid", "retainflow-points-badge.liquid"):
+			with open(os.path.join(folder, name)) as f:
+				files[name] = f.read()
+		return files

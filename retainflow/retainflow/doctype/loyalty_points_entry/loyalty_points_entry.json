@@ -8,6 +8,7 @@
  "field_order": [
   "shopify_customer",
   "customer_name",
+  "entry_type",
   "shopify_order",
   "posting_date",
   "column_break_entry",
@@ -15,7 +16,9 @@
   "currency",
   "rate",
   "multiplier",
-  "points"
+  "points",
+  "loyalty_reward",
+  "remarks"
  ],
  "fields": [
   {
@@ -42,8 +45,8 @@
    "in_list_view": 1,
    "label": "Shopify Order",
    "options": "Shopify Order",
-   "reqd": 1,
-   "unique": 1
+   "mandatory_depends_on": "eval:in_list(['Earn','Order Adjustment'], doc.entry_type)",
+   "search_index": 1
   },
   {
    "fieldname": "posting_date",
@@ -85,13 +88,36 @@
    "fieldtype": "Int",
    "in_list_view": 1,
    "label": "Points"
+  },
+  {
+   "fieldname": "entry_type",
+   "fieldtype": "Select",
+   "label": "Entry Type",
+   "options": "Earn\nOrder Adjustment\nRedemption\nRedemption Refund\nBirthday Bonus\nManual Adjustment",
+   "default": "Earn",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "loyalty_reward",
+   "fieldtype": "Link",
+   "label": "Loyalty Reward",
+   "options": "Loyalty Reward",
+   "depends_on": "loyalty_reward",
+   "read_only": 1
+  },
+  {
+   "fieldname": "remarks",
+   "fieldtype": "Small Text",
+   "label": "Remarks"
   }
  ],
  "grid_page_length": 50,
  "in_create": 1,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-10-14 18:00:00.000000",
+ "modified": "2026-12-15 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Retainflow",
  "name": "Loyalty Points Entry",

@@ -116,6 +116,7 @@
 				customer: null,
 				orders: [],
 				ledger: [],
+				rewards: [],
 			});
 
 			async function load() {
@@ -129,6 +130,7 @@
 					state.customer = data.customer;
 					state.orders = data.orders || [];
 					state.ledger = data.ledger || [];
+					state.rewards = data.rewards || [];
 					document.title = `${data.customer.name} · RetainFlow`;
 				} catch (e) {
 					state.error = e.message || "Could not load customer";
@@ -217,8 +219,9 @@
 								<div class="num" style="font-size: 22px; font-weight: 650; margin-top: 4px">{{ fmtCurrency(state.customer.spend, state.customer.currency) }}</div>
 							</div>
 							<div class="rf-card" style="padding: 14px 16px">
-								<div class="rf-lbl">Points</div>
+								<div class="rf-lbl">Points balance</div>
 								<div class="num" style="font-size: 22px; font-weight: 650; margin-top: 4px">{{ fmtPoints(state.customer.points) }}</div>
+								<div class="rf-muted" style="font-size: 12px; margin-top: 2px">{{ fmtPoints(state.customer.points_earned) }} earned · {{ fmtPoints(state.customer.points_redeemed) }} redeemed</div>
 							</div>
 							<div class="rf-card" style="padding: 14px 16px">
 								<div class="rf-lbl">Last order</div>
@@ -266,23 +269,53 @@
 											<thead>
 												<tr>
 													<th class="rf-th">Date</th>
-													<th class="rf-th">Order</th>
+													<th class="rf-th">Type</th>
+													<th class="rf-th">Order / reason</th>
 													<th class="rf-th" style="text-align: right">Eligible amount</th>
 													<th class="rf-th" style="text-align: right">Rate</th>
 													<th class="rf-th" style="text-align: right">Points</th>
 												</tr>
 											</thead>
 											<tbody>
-												<tr v-for="e in state.ledger" :key="e.order" class="rf-row">
+												<tr v-for="e in state.ledger" :key="e.id" class="rf-row">
 													<td class="rf-td rf-muted">{{ fmtDate(e.date) }}</td>
-													<td class="rf-td">{{ e.order }}</td>
-													<td class="rf-td num" style="text-align: right">{{ fmtCurrency(e.eligible_amount, e.currency) }}</td>
-													<td class="rf-td num rf-muted" style="text-align: right">{{ e.rate }} / unit<span v-if="e.multiplier !== 1"> × {{ e.multiplier }}</span></td>
-													<td class="rf-td num" style="text-align: right; font-weight: 600">+{{ fmtPoints(e.points) }}</td>
+													<td class="rf-td"><span class="rf-badge" :class="e.points < 0 ? 'red' : 'green'">{{ e.entry_type }}</span></td>
+													<td class="rf-td">{{ e.order }}<span v-if="e.order && e.remarks"> · </span><span class="rf-muted">{{ e.remarks }}</span></td>
+													<td class="rf-td num" style="text-align: right"><span v-if="e.eligible_amount">{{ fmtCurrency(e.eligible_amount, e.currency) }}</span></td>
+													<td class="rf-td num rf-muted" style="text-align: right"><span v-if="e.rate">{{ e.rate }} / unit<span v-if="e.multiplier !== 1"> × {{ e.multiplier }}</span></span></td>
+													<td class="rf-td num" style="text-align: right; font-weight: 600">{{ e.points > 0 ? '+' : '' }}{{ fmtPoints(e.points) }}</td>
 												</tr>
 											</tbody>
 										</table>
 										<div v-else class="rf-muted" style="padding: 28px 16px; text-align: center; font-size: 13px">No points posted yet. Paid, non-cancelled orders earn points.</div>
+									</div>
+								</div>
+
+								<div v-if="state.rewards.length" class="rf-card" style="overflow: hidden">
+									<div style="padding: 14px 16px; font-weight: 600; font-size: 14px; border-bottom: 1px solid #ededed">Reward codes</div>
+									<div style="overflow-x: auto">
+										<table style="width: 100%; border-collapse: collapse">
+											<thead>
+												<tr>
+													<th class="rf-th">Code</th>
+													<th class="rf-th">Reward</th>
+													<th class="rf-th">Status</th>
+													<th class="rf-th">Issued</th>
+													<th class="rf-th">Expires</th>
+													<th class="rf-th" style="text-align: right">Points</th>
+												</tr>
+											</thead>
+											<tbody>
+												<tr v-for="r in state.rewards" :key="r.id" class="rf-row">
+													<td class="rf-td"><a class="rf-name" :href="'/desk/loyalty-reward/' + encodeURIComponent(r.id)">{{ r.code }}</a></td>
+													<td class="rf-td">{{ r.reward_name }}</td>
+													<td class="rf-td"><span class="rf-badge" :class="statusTone(r.status === 'Used' ? 'paid' : r.status === 'Issued' ? 'pending' : 'cancelled')">{{ r.status }}</span></td>
+													<td class="rf-td rf-muted">{{ fmtDate(r.issued_on) }}</td>
+													<td class="rf-td rf-muted">{{ r.expires_on ? fmtDate(r.expires_on) : '-' }}</td>
+													<td class="rf-td num" style="text-align: right">{{ fmtPoints(r.points_cost) }}</td>
+												</tr>
+											</tbody>
+										</table>
 									</div>
 								</div>
 

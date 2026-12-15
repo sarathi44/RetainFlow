@@ -29,18 +29,24 @@
   "loyalty_section",
   "loyalty_tier",
   "loyalty_points",
+  "points_earned",
+  "points_redeemed",
   "tier_downgrade_to",
   "tier_downgrade_due",
   "column_break_loyalty",
   "eligible_orders",
   "eligible_spend",
   "last_eligible_order",
+  "birthday",
+  "last_birthday_bonus_year",
+  "nudge_notified_tier",
   "shopify_push_section",
   "shopify_pushed_tier",
   "shopify_pushed_points",
   "column_break_push",
   "shopify_pushed_at",
   "shopify_push_error",
+  "shopify_pushed_hash",
   "addresses_section",
   "addresses",
   "raw_data_section",
@@ -174,7 +180,7 @@
    "fieldname": "loyalty_points",
    "fieldtype": "Int",
    "in_list_view": 1,
-   "label": "Loyalty Points",
+   "label": "Points Balance",
    "no_copy": 1,
    "read_only": 1
   },
@@ -287,12 +293,52 @@
    "label": "Raw JSON",
    "options": "JSON",
    "read_only": 1
+  },
+  {
+   "fieldname": "points_earned",
+   "fieldtype": "Int",
+   "label": "Points Earned (lifetime)",
+   "read_only": 1,
+   "default": "0"
+  },
+  {
+   "fieldname": "points_redeemed",
+   "fieldtype": "Int",
+   "label": "Points Redeemed",
+   "read_only": 1,
+   "default": "0"
+  },
+  {
+   "fieldname": "birthday",
+   "fieldtype": "Date",
+   "label": "Birthday",
+   "description": "Set by the customer on the storefront, or by you. Earns the tier's birthday bonus once a year."
+  },
+  {
+   "fieldname": "last_birthday_bonus_year",
+   "fieldtype": "Int",
+   "label": "Birthday Bonus Given For Year",
+   "read_only": 1
+  },
+  {
+   "fieldname": "nudge_notified_tier",
+   "fieldtype": "Data",
+   "label": "Nudge Sent For Tier",
+   "read_only": 1,
+   "hidden": 1
+  },
+  {
+   "fieldname": "shopify_pushed_hash",
+   "fieldtype": "Data",
+   "label": "Pushed Summary Hash",
+   "read_only": 1,
+   "hidden": 1
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-17 12:00:00.000000",
+ "modified": "2026-12-15 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Retainflow",
  "name": "Shopify Customer",

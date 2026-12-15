@@ -37,7 +37,14 @@
   "column_break_customer_sync",
   "total_customers_synced",
   "loyalty_push_section",
-  "push_loyalty_to_shopify"
+  "push_loyalty_to_shopify",
+  "storefront_section",
+  "public_site_url",
+  "enable_storefront_proxy",
+  "app_proxy_path",
+  "column_break_storefront",
+  "webhooks_registered_at",
+  "webhook_status"
  ],
  "fields": [
   {
@@ -230,13 +237,55 @@
    "fieldtype": "Small Text",
    "label": "Last Error Message",
    "read_only": 1
+  },
+  {
+   "fieldname": "storefront_section",
+   "fieldtype": "Section Break",
+   "label": "Storefront & Real-time Updates",
+   "description": "Both need this site reachable from the internet (e.g. a tunnel such as ngrok or cloudflared in development)."
+  },
+  {
+   "fieldname": "public_site_url",
+   "fieldtype": "Data",
+   "label": "Public Site URL",
+   "description": "e.g. https://loyalty.example.com: where Shopify can reach this Frappe site"
+  },
+  {
+   "fieldname": "enable_storefront_proxy",
+   "fieldtype": "Check",
+   "label": "Enable Storefront Redemption (App Proxy)",
+   "default": "0",
+   "description": "Lets logged-in shoppers redeem points and save their birthday from your theme. Configure the App Proxy in your Shopify app first."
+  },
+  {
+   "fieldname": "app_proxy_path",
+   "fieldtype": "Data",
+   "label": "App Proxy Path",
+   "default": "/apps/retainflow",
+   "description": "The storefront path of the App Proxy: /{prefix}/{subpath}"
+  },
+  {
+   "fieldname": "column_break_storefront",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "webhooks_registered_at",
+   "fieldtype": "Datetime",
+   "label": "Webhooks Registered At",
+   "read_only": 1
+  },
+  {
+   "fieldname": "webhook_status",
+   "fieldtype": "Small Text",
+   "label": "Webhook Status",
+   "read_only": 1
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-11-17 12:00:00.000000",
+ "modified": "2026-12-15 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Retainflow",
  "name": "Shopify Settings",

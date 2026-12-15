@@ -7,3 +7,5 @@
 retainflow.patches.sync_dashboard_currency
 retainflow.patches.setup_loyalty_program
 retainflow.patches.setup_tier_perks
+retainflow.patches.apply_single_defaults #2
+retainflow.patches.setup_rewards_and_emails

@@ -15,7 +15,23 @@
   "eligibility_rules",
   "tiers_section",
   "tier_basis",
-  "tiers"
+  "tiers",
+  "redemption_section",
+  "redemption_enabled",
+  "reward_code_prefix",
+  "column_break_redemption",
+  "reward_expiry_days",
+  "refund_points_on_expiry",
+  "reward_options",
+  "emails_section",
+  "send_customer_emails",
+  "email_points_earned",
+  "email_tier_upgrade",
+  "email_reward_issued",
+  "column_break_emails",
+  "email_birthday_bonus",
+  "email_downgrade_warning",
+  "email_nudge"
  ],
  "fields": [
   {
@@ -66,7 +82,7 @@
    "fieldname": "eligibility_rules",
    "fieldtype": "HTML",
    "label": "Eligibility Rules",
-   "options": "<ul class=\"text-muted\" style=\"margin:0;padding-left:18px\"><li>Financial status paid</li><li>Not cancelled or voided at evaluation</li><li>Linked to a Shopify customer (guest orders do not earn)</li><li>Earning enabled when the order is evaluated</li></ul><p class=\"text-muted\" style=\"margin-top:8px\">Refunds and cancellations after award are not reversed automatically.</p>"
+   "options": "<ul class=\"text-muted\" style=\"margin:0;padding-left:18px\"><li>Financial status paid (or partly refunded)</li><li>Not cancelled or voided</li><li>Linked to a Shopify customer (guest orders do not earn)</li><li>Earning enabled when the order is evaluated</li></ul><p class=\"text-muted\" style=\"margin-top:8px\">When an order that earned is refunded, cancelled or edited, its points and spend are adjusted automatically (Order Adjustment entries). Redeeming points lowers the balance, never the tier.</p>"
   },
   {
    "description": "Highest threshold met wins. Upgrades are immediate; there are no automatic downgrades.",
@@ -86,13 +102,112 @@
    "fieldtype": "Table",
    "label": "Tiers",
    "options": "Loyalty Tier"
+  },
+  {
+   "fieldname": "redemption_section",
+   "fieldtype": "Section Break",
+   "label": "Redeeming Points",
+   "description": "Customers turn points into single-use Shopify discount codes that only they can use."
+  },
+  {
+   "fieldname": "redemption_enabled",
+   "fieldtype": "Check",
+   "label": "Redemption Enabled",
+   "default": "1"
+  },
+  {
+   "fieldname": "reward_code_prefix",
+   "fieldtype": "Data",
+   "label": "Discount Code Prefix",
+   "default": "RF"
+  },
+  {
+   "fieldname": "column_break_redemption",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "reward_expiry_days",
+   "fieldtype": "Int",
+   "label": "Code Valid For (days)",
+   "default": "90",
+   "description": "0 = never expires"
+  },
+  {
+   "fieldname": "refund_points_on_expiry",
+   "fieldtype": "Check",
+   "label": "Return Points When a Code Expires Unused",
+   "default": "1"
+  },
+  {
+   "fieldname": "reward_options",
+   "fieldtype": "Table",
+   "label": "Rewards",
+   "options": "Loyalty Reward Option"
+  },
+  {
+   "fieldname": "emails_section",
+   "fieldtype": "Section Break",
+   "label": "Customer Emails",
+   "description": "Sent from your default outgoing Email Account. Edit the wording in the 'RetainFlow - ...' Email Templates."
+  },
+  {
+   "fieldname": "send_customer_emails",
+   "fieldtype": "Check",
+   "label": "Send Customer Emails",
+   "default": "0"
+  },
+  {
+   "fieldname": "email_points_earned",
+   "fieldtype": "Check",
+   "label": "Points Earned",
+   "default": "1",
+   "depends_on": "send_customer_emails"
+  },
+  {
+   "fieldname": "email_tier_upgrade",
+   "fieldtype": "Check",
+   "label": "Moved Up a Tier",
+   "default": "1",
+   "depends_on": "send_customer_emails"
+  },
+  {
+   "fieldname": "email_reward_issued",
+   "fieldtype": "Check",
+   "label": "Reward Code Issued",
+   "default": "1",
+   "depends_on": "send_customer_emails"
+  },
+  {
+   "fieldname": "column_break_emails",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "email_birthday_bonus",
+   "fieldtype": "Check",
+   "label": "Birthday Bonus",
+   "default": "1",
+   "depends_on": "send_customer_emails"
+  },
+  {
+   "fieldname": "email_downgrade_warning",
+   "fieldtype": "Check",
+   "label": "Tier Downgrade Warning",
+   "default": "1",
+   "depends_on": "send_customer_emails"
+  },
+  {
+   "fieldname": "email_nudge",
+   "fieldtype": "Check",
+   "label": "Almost at the Next Tier (marketing consent only)",
+   "default": "1",
+   "depends_on": "send_customer_emails"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-10-14 16:00:00.000000",
+ "modified": "2026-12-15 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Retainflow",
  "name": "Loyalty Settings",

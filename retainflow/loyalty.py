@@ -1,11 +1,19 @@
 """
 RetainFlow loyalty engine.
 
-Points are posted once per eligible order into Loyalty Points Entry at the
-rate in force when the order is evaluated, times the multiplier of the
-customer's tier at that moment (Tier Perks), and are never reversed
-automatically. A customer's totals and tier are derived from that ledger and
-stored on Shopify Customer.
+Every change to a customer's points is a row in Loyalty Points Entry:
+
+- Earn: once per eligible order, at the rate in force when the order is
+  evaluated, times the multiplier of the customer's tier at that moment.
+- Order Adjustment: when an order that earned is refunded, cancelled or edited,
+  the difference to what it should earn now (at its original rate and
+  multiplier); amount and points both follow, so spend and tier follow too.
+- Redemption / Redemption Refund: points spent on a reward code, and returned
+  when that code is cancelled, fails or expires unused.
+- Birthday Bonus and Manual Adjustment.
+
+A customer's balance, totals and tier are derived from that ledger and stored on
+Shopify Customer. Redemptions lower the balance but never the tier.
 
 Tiers move up immediately when the threshold is met within the window of the
 requalification rule (Tier Perks). They only move down in the scheduled tier
@@ -16,7 +24,17 @@ the grace period under "Rolling 12 months".
 import math
 
 import frappe
-from frappe.utils import add_days, add_months, cint, flt, get_datetime, get_first_day, getdate, now_datetime
+from frappe.utils import (
+	add_days,
+	add_months,
+	add_to_date,
+	cint,
+	flt,
+	get_datetime,
+	get_first_day,
+	getdate,
+	now_datetime,
+)
 
 HISTORICAL_AFTER_START_ONLY = "Only orders after the program start date"
 TIER_BASIS_POINTS = "Cumulative earned points"
@@ -24,6 +42,20 @@ TIER_BASIS_POINTS = "Cumulative earned points"
 RULE_ROLLING = "Rolling 12 months"
 RULE_CALENDAR = "Calendar year"
 RULE_LIFETIME = "Lifetime"
+
+EARN = "Earn"
+ORDER_ADJUSTMENT = "Order Adjustment"
+REDEMPTION = "Redemption"
+REDEMPTION_REFUND = "Redemption Refund"
+BIRTHDAY_BONUS = "Birthday Bonus"
+MANUAL_ADJUSTMENT = "Manual Adjustment"
+ORDER_TYPES = (EARN, ORDER_ADJUSTMENT)
+# count towards lifetime earned points and a points-based tier; redemptions do not
+EARNED_TYPES = (EARN, ORDER_ADJUSTMENT, BIRTHDAY_BONUS, MANUAL_ADJUSTMENT)
+REDEMPTION_TYPES = (REDEMPTION, REDEMPTION_REFUND)
+EARNING_STATUSES = ("paid", "partially_refunded")
+# only orders this recent trigger a "points earned" email (not imports or back-fills)
+NOTIFY_ORDERS_WITHIN_DAYS = 3
 
 
 def get_settings():
@@ -63,12 +95,17 @@ def eligible_amount(order) -> float:
 	return max(flt(order.subtotal_price), 0.0)
 
 
+def order_counts(order) -> bool:
+	"""Paid (or partly refunded) and not cancelled: the order's eligible amount counts."""
+	return order.financial_status in EARNING_STATUSES and order.order_status != "cancelled"
+
+
 def is_eligible(order, settings) -> bool:
 	if not cint(settings.earning_enabled):
 		return False
 	if not order.shopify_customer:
 		return False  # guest orders do not earn
-	if order.financial_status != "paid" or order.order_status == "cancelled":
+	if not order_counts(order):
 		return False
 	if (
 		settings.historical_orders == HISTORICAL_AFTER_START_ONLY
@@ -79,10 +116,26 @@ def is_eligible(order, settings) -> bool:
 	return True
 
 
+def post_entry(customer: str, entry_type: str, points: int, **values) -> str:
+	"""Insert one ledger row and return its name."""
+	doc = frappe.get_doc(
+		{
+			"doctype": "Loyalty Points Entry",
+			"shopify_customer": customer,
+			"entry_type": entry_type,
+			"posting_date": values.pop("posting_date", None) or now_datetime(),
+			"points": cint(points),
+			**values,
+		}
+	)
+	doc.insert(ignore_permissions=True)
+	return doc.name
+
+
 def award_points(order, settings=None) -> bool:
-	"""Post points for an order once. Returns True when a new entry was created."""
+	"""Post the Earn entry for an order once. Returns True when a new entry was created."""
 	settings = settings or get_settings()
-	if frappe.db.exists("Loyalty Points Entry", {"shopify_order": order.name}):
+	if frappe.db.exists("Loyalty Points Entry", {"shopify_order": order.name, "entry_type": EARN}):
 		return False
 	if not is_eligible(order, settings):
 		return False
@@ -91,20 +144,83 @@ def award_points(order, settings=None) -> bool:
 	rate = flt(settings.points_per_unit)
 	tier = frappe.db.get_value("Shopify Customer", order.shopify_customer, "loyalty_tier")
 	multiplier = get_multiplier(tier)
-	frappe.get_doc(
-		{
-			"doctype": "Loyalty Points Entry",
-			"shopify_customer": order.shopify_customer,
-			"shopify_order": order.name,
-			"posting_date": order.order_date or now_datetime(),
-			"eligible_amount": amount,
-			"currency": order.currency,
-			"rate": rate,
-			"multiplier": multiplier,
-			"points": math.floor(amount * rate * multiplier + 1e-9),
-		}
-	).insert(ignore_permissions=True)
+	post_entry(
+		order.shopify_customer,
+		EARN,
+		math.floor(amount * rate * multiplier + 1e-9),
+		shopify_order=order.name,
+		posting_date=order.order_date,
+		eligible_amount=amount,
+		currency=order.currency,
+		rate=rate,
+		multiplier=multiplier,
+	)
 	return True
+
+
+def adjustment_reason(order) -> str:
+	if order.order_status == "cancelled":
+		return "Order cancelled"
+	if order.financial_status in ("refunded", "voided"):
+		return "Order refunded"
+	if order.financial_status == "partially_refunded":
+		return "Order partly refunded"
+	if order.financial_status not in EARNING_STATUSES:
+		return f"Order no longer paid ({order.financial_status})"
+	return "Order changed"
+
+
+def reconcile_order(order) -> bool:
+	"""
+	Bring an order that already earned in line with what it should earn now
+	(refunds, cancellations, edits) by posting an Order Adjustment for the
+	difference, at the order's original rate and multiplier. Returns True when
+	an entry was posted.
+	"""
+	earn = frappe.db.get_value(
+		"Loyalty Points Entry",
+		{"shopify_order": order.name, "entry_type": EARN},
+		["shopify_customer", "rate", "multiplier", "currency"],
+		as_dict=True,
+	)
+	if not earn:
+		return False
+
+	target_amount = eligible_amount(order) if order_counts(order) else 0.0
+	target_points = math.floor(target_amount * flt(earn.rate) * (flt(earn.multiplier) or 1) + 1e-9)
+	net_amount, net_points = frappe.db.sql(
+		"""select coalesce(sum(eligible_amount), 0), coalesce(sum(points), 0)
+		from `tabLoyalty Points Entry` where shopify_order = %s and entry_type in %s""",
+		(order.name, ORDER_TYPES),
+	)[0]
+
+	if abs(flt(net_amount) - target_amount) < 0.005 and cint(net_points) == target_points:
+		return False
+
+	post_entry(
+		earn.shopify_customer,
+		ORDER_ADJUSTMENT,
+		target_points - cint(net_points),
+		shopify_order=order.name,
+		eligible_amount=target_amount - flt(net_amount),
+		currency=earn.currency or order.currency,
+		rate=earn.rate,
+		multiplier=earn.multiplier,
+		remarks=adjustment_reason(order),
+	)
+	return True
+
+
+def adjust_points(customer: str, points: int, reason: str) -> str:
+	"""Merchant's manual correction or goodwill points (negative to deduct)."""
+	if not cint(points):
+		frappe.throw("Enter a number of points other than zero.")
+	if not (reason or "").strip():
+		frappe.throw("Enter a reason; the customer may see it in their points history.")
+	name = post_entry(customer, MANUAL_ADJUSTMENT, cint(points), remarks=reason.strip())
+	update_customer(customer)
+	update_tier_members()
+	return name
 
 
 def earned_tier_index(value: float, tiers: list) -> int:
@@ -150,7 +266,8 @@ def qualifying_window(rule: str, today=None, for_review: bool = False) -> tuple:
 def tier_basis_value(customer: str, settings, start=None, end=None) -> float:
 	"""Eligible spend or earned points in the ledger between start (incl.) and end (excl.)."""
 	column = "points" if settings.tier_basis == TIER_BASIS_POINTS else "eligible_amount"
-	conditions, values = ["shopify_customer = %(customer)s"], {"customer": customer}
+	conditions = ["shopify_customer = %(customer)s", "entry_type in %(types)s"]
+	values = {"customer": customer, "types": EARNED_TYPES}
 	if start:
 		conditions.append("posting_date >= %(start)s")
 		values["start"] = start
@@ -170,14 +287,26 @@ def update_customer(customer: str, settings=None):
 	settings = settings or get_settings()
 	totals = frappe.db.sql(
 		"""
-		select count(*) as orders, coalesce(sum(eligible_amount), 0) as spend,
-			coalesce(sum(points), 0) as points, max(posting_date) as last_order
+		select coalesce(sum(eligible_amount), 0) as spend,
+			coalesce(sum(points), 0) as balance,
+			coalesce(sum(case when entry_type in %(earned)s then points else 0 end), 0) as earned,
+			coalesce(sum(case when entry_type in %(redeemed)s then -points else 0 end), 0) as redeemed,
+			max(case when entry_type = %(earn)s then posting_date end) as last_order
 		from `tabLoyalty Points Entry`
-		where shopify_customer = %s
+		where shopify_customer = %(customer)s
 		""",
-		customer,
+		{"customer": customer, "earned": EARNED_TYPES, "redeemed": REDEMPTION_TYPES, "earn": EARN},
 		as_dict=True,
 	)[0]
+	# orders still counting after refunds and cancellations
+	orders = frappe.db.sql(
+		"""select count(*) from (
+			select shopify_order from `tabLoyalty Points Entry`
+			where shopify_customer = %s and entry_type in %s
+			group by shopify_order having sum(eligible_amount) > 0
+		) t""",
+		(customer, ORDER_TYPES),
+	)[0][0]
 
 	start, end = qualifying_window(get_perks().requalification_rule)
 	basis_value = tier_basis_value(customer, settings, start, end)
@@ -187,9 +316,11 @@ def update_customer(customer: str, settings=None):
 	tier = pick_tier(basis_value, current.loyalty_tier, settings)
 
 	values = {
-		"eligible_orders": cint(totals.orders),
+		"eligible_orders": cint(orders),
 		"eligible_spend": flt(totals.spend),
-		"loyalty_points": cint(totals.points),
+		"loyalty_points": cint(totals.balance),
+		"points_earned": cint(totals.earned),
+		"points_redeemed": cint(totals.redeemed),
 		"last_eligible_order": totals.last_order,
 		"loyalty_tier": tier,
 	}
@@ -204,6 +335,11 @@ def update_customer(customer: str, settings=None):
 
 	frappe.db.set_value("Shopify Customer", customer, values, update_modified=False)
 	queue_shopify_push(customer)
+
+	if current.loyalty_tier and tier_rank(tier, settings) > tier_rank(current.loyalty_tier, settings):
+		from retainflow.notifications import notify
+
+		notify("tier_upgrade", customer, old_tier=current.loyalty_tier, new_tier=tier)
 
 
 def queue_shopify_push(customer: str):
@@ -234,13 +370,31 @@ def update_tier_members(settings=None):
 
 
 def process_order(order):
-	"""Called when a Shopify Order is saved: award its points and refresh its customer."""
+	"""
+	Called when a Shopify Order is saved: mark reward codes it used, award its
+	points (or adjust them after a refund or cancellation) and refresh its customer.
+	"""
+	from retainflow.rewards import mark_codes_used
+
+	mark_codes_used(order)
 	if not order.shopify_customer:
 		return
 	settings = get_settings()
-	award_points(order, settings)
+	earned = award_points(order, settings)
+	adjusted = reconcile_order(order)
 	update_customer(order.shopify_customer, settings)
 	update_tier_members(settings)
+
+	if earned and get_datetime(order.order_date or now_datetime()) >= add_to_date(
+		now_datetime(), days=-NOTIFY_ORDERS_WITHIN_DAYS
+	):
+		from retainflow.notifications import notify
+
+		points = frappe.db.get_value(
+			"Loyalty Points Entry", {"shopify_order": order.name, "entry_type": EARN}, "points"
+		)
+		notify("points_earned", order.shopify_customer, points=cint(points), order=order.shopify_order_name)
+	return earned or adjusted
 
 
 def link_orders_to_customer(customer_id: str):
@@ -255,12 +409,26 @@ def link_orders_to_customer(customer_id: str):
 		frappe.db.set_value("Shopify Order", name, "shopify_customer", customer_id, update_modified=False)
 
 	settings = get_settings()
-	for name in orders:
-		# refresh after each order so a mid-history upgrade applies its multiplier to later orders
-		award_points(frappe.get_doc("Shopify Order", name), settings)
+	with muted_notifications():
+		for name in orders:
+			# refresh after each order so a mid-history upgrade applies its multiplier to later orders
+			order = frappe.get_doc("Shopify Order", name)
+			award_points(order, settings)
+			reconcile_order(order)
+			update_customer(customer_id, settings)
 		update_customer(customer_id, settings)
-	update_customer(customer_id, settings)
 	update_tier_members(settings)
+
+
+class muted_notifications:
+	"""No customer emails inside this block (imports, back-fills, recalculations)."""
+
+	def __enter__(self):
+		self.previous = frappe.flags.retainflow_mute_notifications
+		frappe.flags.retainflow_mute_notifications = True
+
+	def __exit__(self, *exc):
+		frappe.flags.retainflow_mute_notifications = self.previous
 
 
 def recalculate_all():
@@ -268,15 +436,19 @@ def recalculate_all():
 	frappe.clear_document_cache("Loyalty Settings", "Loyalty Settings")
 	settings = get_settings()
 
-	for name in frappe.get_all(
-		"Shopify Order", filters={"shopify_customer": ("is", "set")}, pluck="name", order_by="order_date asc"
-	):
-		order = frappe.get_doc("Shopify Order", name)
-		if award_points(order, settings):
-			update_customer(order.shopify_customer, settings)
+	with muted_notifications():
+		for name in frappe.get_all(
+			"Shopify Order",
+			filters={"shopify_customer": ("is", "set")},
+			pluck="name",
+			order_by="order_date asc",
+		):
+			order = frappe.get_doc("Shopify Order", name)
+			if award_points(order, settings) | reconcile_order(order):
+				update_customer(order.shopify_customer, settings)
 
-	for customer in frappe.get_all("Shopify Customer", pluck="name"):
-		update_customer(customer, settings)
+		for customer in frappe.get_all("Shopify Customer", pluck="name"):
+			update_customer(customer, settings)
 
 	update_tier_members(settings)
 
@@ -334,12 +506,18 @@ def run_tier_review(today=None):
 		for customer, target in targets.items():
 			if grace:
 				if not frappe.db.get_value("Shopify Customer", customer, "tier_downgrade_to"):
+					due = add_days(today, grace)
 					frappe.db.set_value(
 						"Shopify Customer",
 						customer,
-						{"tier_downgrade_to": target, "tier_downgrade_due": add_days(today, grace)},
+						{"tier_downgrade_to": target, "tier_downgrade_due": due},
 						update_modified=False,
 					)
+					queue_shopify_push(customer)
+
+					from retainflow.notifications import notify
+
+					notify("downgrade_warning", customer, new_tier=target, due=due)
 			else:
 				demote(customer, target)
 
@@ -420,3 +598,107 @@ def get_tier_perks_overview(rule: str | None = None, gap: float | None = None) -
 		"nudges": get_nudges(gap),
 		"currency": frappe.db.get_single_value("Shopify Settings", "currency") or "INR",
 	}
+
+
+def next_tier_progress(customer: str, current_tier: str | None, settings=None) -> dict:
+	"""Next tier above the customer's and how far they are from it (for the storefront)."""
+	settings = settings or get_settings()
+	tiers = get_tiers(settings)
+	rank = tier_rank(current_tier, settings)
+	start, end = qualifying_window(get_perks().requalification_rule)
+	value = tier_basis_value(customer, settings, start, end)
+	basis = "points" if settings.tier_basis == TIER_BASIS_POINTS else "spend"
+	if rank + 1 >= len(tiers):
+		return {"next_tier": None, "remaining": 0, "progress_pct": 100, "basis": basis, "value": value}
+
+	floor_value = flt(tiers[rank].threshold) if rank >= 0 else 0.0
+	target = flt(tiers[rank + 1].threshold)
+	span = max(target - floor_value, 1e-9)
+	return {
+		"next_tier": tiers[rank + 1].tier_name,
+		"remaining": max(target - value, 0),
+		"progress_pct": max(0, min(100, round((value - floor_value) / span * 100))),
+		"basis": basis,
+		"value": value,
+	}
+
+
+# --- Birthday bonus ---
+
+
+def is_birthday(birthday, today) -> bool:
+	"""29 February birthdays are celebrated on 28 February in other years."""
+	birthday, today = getdate(birthday), getdate(today)
+	if (birthday.month, birthday.day) == (today.month, today.day):
+		return True
+	leap = today.year % 4 == 0 and (today.year % 100 != 0 or today.year % 400 == 0)
+	return (birthday.month, birthday.day) == (2, 29) and not leap and (today.month, today.day) == (2, 28)
+
+
+def award_birthday_bonuses(today=None) -> int:
+	"""Daily: post the tier's birthday bonus to every customer whose birthday it is, once a year."""
+	today = getdate(today)
+	perks = get_perks()
+	settings = get_settings()
+	given = 0
+	for c in frappe.get_all(
+		"Shopify Customer",
+		filters={"birthday": ("is", "set")},
+		fields=["name", "birthday", "loyalty_tier", "last_birthday_bonus_year"],
+	):
+		if cint(c.last_birthday_bonus_year) >= today.year or not is_birthday(c.birthday, today):
+			continue
+		perk = get_tier_perk(c.loyalty_tier, perks)
+		bonus = cint(perk.birthday_bonus) if perk else 0
+		if bonus <= 0:
+			continue
+		post_entry(c.name, BIRTHDAY_BONUS, bonus, remarks=f"Happy birthday {today.year}!")
+		frappe.db.set_value(
+			"Shopify Customer", c.name, "last_birthday_bonus_year", today.year, update_modified=False
+		)
+		update_customer(c.name, settings)
+		from retainflow.notifications import notify
+
+		notify("birthday_bonus", c.name, points=bonus)
+		given += 1
+	if given:
+		update_tier_members(settings)
+	return given
+
+
+def set_birthday(customer: str, birthday, allow_change: bool = False):
+	"""Store a customer's birthday. Shoppers may set it once; you can always change it."""
+	birthday = getdate(birthday)
+	if birthday > getdate() or birthday.year < 1900:
+		frappe.throw("Please enter a valid birthday.")
+	current = frappe.db.get_value("Shopify Customer", customer, "birthday")
+	if current and not allow_change:
+		frappe.throw("Your birthday is already saved. Contact the store to change it.")
+	frappe.db.set_value("Shopify Customer", customer, "birthday", birthday, update_modified=False)
+	queue_shopify_push(customer)
+
+
+# --- "Almost there" emails ---
+
+
+def send_nudges() -> int:
+	"""Daily: email customers who came within the nudge gap of their next tier (once per tier)."""
+	from retainflow.notifications import notify
+
+	sent = 0
+	for n in get_nudges(get_perks().nudge_gap):
+		notified, accepts = frappe.db.get_value(
+			"Shopify Customer", n["customer"], ["nudge_notified_tier", "accepts_marketing"]
+		)
+		if notified == n["next_tier"] or not cint(accepts):
+			continue
+		if notify("nudge", n["customer"], new_tier=n["next_tier"], gap=n["gap"], basis=n["basis"]):
+			frappe.db.set_value(
+				"Shopify Customer",
+				n["customer"],
+				"nudge_notified_tier",
+				n["next_tier"],
+				update_modified=False,
+			)
+			sent += 1
+	return sent

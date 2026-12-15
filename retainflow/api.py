@@ -63,6 +63,8 @@ def get_loyalty_metrics(customer) -> dict:
 		"orders": cint(customer.eligible_orders),
 		"spend": flt(customer.eligible_spend),
 		"points": cint(customer.loyalty_points),
+		"points_earned": cint(customer.points_earned),
+		"points_redeemed": cint(customer.points_redeemed),
 		"tier": customer.loyalty_tier or "",
 		"tier_benefit": get_tier_benefit(customer.loyalty_tier, settings),
 		"is_vip": is_vip,
@@ -167,8 +169,11 @@ def get_customer(name: str) -> dict:
 		},
 		"ledger": [
 			{
+				"id": e.name,
 				"date": str(e.posting_date or ""),
-				"order": e.shopify_order_name or e.shopify_order,
+				"entry_type": e.entry_type or "Earn",
+				"remarks": e.remarks or "",
+				"order": e.shopify_order_name or e.shopify_order or "",
 				"eligible_amount": flt(e.eligible_amount),
 				"currency": e.currency or doc.currency or "INR",
 				"rate": flt(e.rate),
@@ -179,7 +184,10 @@ def get_customer(name: str) -> dict:
 				"Loyalty Points Entry",
 				filters={"shopify_customer": doc.name},
 				fields=[
+					"name",
 					"posting_date",
+					"entry_type",
+					"remarks",
 					"shopify_order",
 					"shopify_order.shopify_order_name as shopify_order_name",
 					"eligible_amount",
@@ -188,8 +196,34 @@ def get_customer(name: str) -> dict:
 					"multiplier",
 					"points",
 				],
-				order_by="posting_date desc",
+				order_by="posting_date desc, creation desc",
 				limit=50,
+			)
+		],
+		"rewards": [
+			{
+				"id": r.name,
+				"code": r.discount_code,
+				"reward_name": r.reward_name,
+				"status": r.status,
+				"issued_on": str(r.issued_on or ""),
+				"expires_on": str(r.expires_on or ""),
+				"points_cost": cint(r.points_cost),
+			}
+			for r in frappe.get_all(
+				"Loyalty Reward",
+				filters={"shopify_customer": doc.name},
+				fields=[
+					"name",
+					"discount_code",
+					"reward_name",
+					"status",
+					"issued_on",
+					"expires_on",
+					"points_cost",
+				],
+				order_by="creation desc",
+				limit=20,
 			)
 		],
 		"orders": [

@@ -1,0 +1,271 @@
+{%- comment -%}
+  RetainFlow Loyalty: shows the logged-in shopper their points, tier, progress
+  to the next tier, perks, reward codes, rewards to redeem and points history.
+
+  Data comes from the customer metafield retainflow.summary (pushed by
+  RetainFlow). When "Enable Storefront Redemption" is on in RetainFlow, the
+  section also talks to RetainFlow through the Shopify App Proxy to refresh the
+  data live, redeem rewards and save a birthday.
+{%- endcomment -%}
+
+{%- assign rf_summary = nil -%}
+{%- if customer -%}
+  {%- assign rf_summary = customer.metafields.retainflow.summary.value -%}
+{%- endif -%}
+
+<div
+  class="rf-loyalty page-width"
+  id="rf-loyalty-{{ section.id }}"
+  data-proxy="{{ section.settings.proxy_path | default: '/apps/retainflow' }}"
+  data-logged-in="{% if customer %}true{% else %}false{% endif %}"
+  style="--rf-accent: {{ section.settings.accent | default: '#4f46e5' }};"
+>
+  <h2 class="rf-heading">{{ section.settings.heading | escape }}</h2>
+
+  {%- if customer -%}
+    <script type="application/json" class="rf-initial">{{ rf_summary | json }}</script>
+    <div class="rf-body" aria-live="polite">
+      <p class="rf-muted">Loading your rewards…</p>
+    </div>
+  {%- else -%}
+    <div class="rf-card">
+      <p>{{ section.settings.logged_out_text | escape }}</p>
+      <p>
+        <a class="button" href="{{ routes.account_login_url }}">Sign in</a>
+        <a class="rf-link" href="{{ routes.account_register_url }}">Create an account</a>
+      </p>
+    </div>
+  {%- endif -%}
+
+  {%- if section.settings.earn_text != blank -%}
+    <div class="rf-card rf-how">
+      <h3>How it works</h3>
+      {{ section.settings.earn_text }}
+    </div>
+  {%- endif -%}
+</div>
+
+<style>
+  .rf-loyalty { margin: 2rem auto; max-width: 960px; }
+  .rf-loyalty .rf-card { border: 1px solid rgba(0,0,0,.12); border-radius: 12px; padding: 1.25rem 1.5rem; margin: 1rem 0; }
+  .rf-loyalty .rf-muted { opacity: .7; }
+  .rf-loyalty .rf-hero { display: flex; flex-wrap: wrap; gap: 1.5rem; align-items: center; justify-content: space-between; }
+  .rf-loyalty .rf-points { font-size: 2.6rem; font-weight: 700; line-height: 1; }
+  .rf-loyalty .rf-tier { display: inline-block; padding: .3em .9em; border-radius: 999px; background: var(--rf-accent); color: #fff; font-weight: 600; }
+  .rf-loyalty .rf-bar { height: 10px; border-radius: 999px; background: rgba(0,0,0,.08); overflow: hidden; margin: .6rem 0 .3rem; }
+  .rf-loyalty .rf-bar > span { display: block; height: 100%; background: var(--rf-accent); }
+  .rf-loyalty .rf-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: .9rem; }
+  .rf-loyalty .rf-reward { border: 1px solid rgba(0,0,0,.12); border-radius: 10px; padding: 1rem; display: flex; flex-direction: column; gap: .5rem; }
+  .rf-loyalty .rf-reward button, .rf-loyalty .rf-btn { cursor: pointer; border: 0; border-radius: 8px; padding: .6em 1em; background: var(--rf-accent); color: #fff; font: inherit; }
+  .rf-loyalty .rf-reward button[disabled], .rf-loyalty .rf-btn[disabled] { opacity: .45; cursor: not-allowed; }
+  .rf-loyalty .rf-code { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: .6rem 0; border-bottom: 1px dashed rgba(0,0,0,.15); }
+  .rf-loyalty .rf-code b { font-family: monospace; font-size: 1.1rem; letter-spacing: .08em; }
+  .rf-loyalty .rf-alert { border-radius: 10px; padding: .8rem 1rem; margin: 1rem 0; background: #fff7ed; border: 1px solid #fdba74; }
+  .rf-loyalty .rf-ok { background: #ecfdf5; border-color: #6ee7b7; }
+  .rf-loyalty table { width: 100%; border-collapse: collapse; }
+  .rf-loyalty td { padding: .45rem .25rem; border-bottom: 1px solid rgba(0,0,0,.07); }
+  .rf-loyalty td.rf-pts { text-align: right; font-weight: 600; white-space: nowrap; }
+  .rf-loyalty .rf-link { margin-left: 1rem; }
+</style>
+
+<script>
+  (function () {
+    var root = document.getElementById("rf-loyalty-{{ section.id }}");
+    if (!root || root.dataset.loggedIn !== "true") return;
+
+    var proxy = root.dataset.proxy;
+    var body = root.querySelector(".rf-body");
+    var initial = null;
+    try { initial = JSON.parse(root.querySelector(".rf-initial").textContent); } catch (e) {}
+    var state = { summary: initial, history: null, message: null };
+
+    function el(tag, attrs, children) {
+      var node = document.createElement(tag);
+      Object.keys(attrs || {}).forEach(function (k) {
+        if (k === "text") node.textContent = attrs[k];
+        else if (k === "class") node.className = attrs[k];
+        else if (k.indexOf("on") === 0) node.addEventListener(k.slice(2), attrs[k]);
+        else if (attrs[k] !== false && attrs[k] != null) node.setAttribute(k, attrs[k]);
+      });
+      (children || []).forEach(function (c) { if (c) node.appendChild(typeof c === "string" ? document.createTextNode(c) : c); });
+      return node;
+    }
+
+    function money(value, currency) {
+      try { return new Intl.NumberFormat(undefined, { style: "currency", currency: currency || "USD" }).format(value); }
+      catch (e) { return String(value); }
+    }
+
+    function call(action, data) {
+      var url = proxy + "?action=" + encodeURIComponent(action);
+      var options = { credentials: "same-origin", headers: { Accept: "application/json" } };
+      if (data) {
+        options.method = "POST";
+        options.headers["Content-Type"] = "application/x-www-form-urlencoded";
+        options.body = new URLSearchParams(data).toString();
+      }
+      return fetch(url, options).then(function (r) { return r.json(); }).then(function (r) {
+        var out = r.message || r;
+        if (out.summary) { state.summary = out.summary; state.history = out.summary.history || null; }
+        return out;
+      });
+    }
+
+    function render() {
+      var s = state.summary;
+      body.innerHTML = "";
+      if (state.message) {
+        body.appendChild(el("div", { class: "rf-alert" + (state.message.ok ? " rf-ok" : "") }, [state.message.text]));
+      }
+      if (!s) {
+        body.appendChild(el("div", { class: "rf-card" }, [
+          el("p", { text: "You're in! Your points will appear here after your first purchase." })
+        ]));
+        return;
+      }
+
+      // balance, tier and progress
+      var progress = null;
+      if (s.next_tier) {
+        var gap = s.basis === "points" ? Math.ceil(s.to_next_tier) + " points" : money(s.to_next_tier, s.currency);
+        progress = el("div", {}, [
+          el("div", { class: "rf-bar" }, [el("span", { style: "width:" + (s.progress_pct || 0) + "%" })]),
+          el("div", { class: "rf-muted", text: gap + " to " + s.next_tier })
+        ]);
+      } else if (s.tier) {
+        progress = el("div", { class: "rf-muted", text: "You've reached our top tier. Thank you!" });
+      }
+      body.appendChild(el("div", { class: "rf-card" }, [
+        el("div", { class: "rf-hero" }, [
+          el("div", {}, [el("div", { class: "rf-points", text: String(s.points) }), el("div", { class: "rf-muted", text: "points available" })]),
+          s.tier ? el("div", {}, [el("span", { class: "rf-tier", text: s.tier + " member" })]) : null
+        ]),
+        progress
+      ]));
+
+      if (s.downgrade_to) {
+        body.appendChild(el("div", { class: "rf-alert", text: "Shop before " + s.downgrade_due + " to keep your " + s.tier + " status (otherwise you move to " + s.downgrade_to + ")." }));
+      }
+
+      // perks
+      if (s.perks && s.perks.length) {
+        body.appendChild(el("div", { class: "rf-card" }, [
+          el("h3", { text: "Your " + s.tier + " perks" }),
+          el("ul", {}, s.perks.map(function (p) { return el("li", { text: p }); }))
+        ]));
+      }
+
+      // unused codes
+      if (s.codes && s.codes.length) {
+        body.appendChild(el("div", { class: "rf-card" }, [el("h3", { text: "Your reward codes" })].concat(
+          s.codes.map(function (c) {
+            return el("div", { class: "rf-code" }, [
+              el("div", {}, [el("b", { text: c.code }), el("div", { class: "rf-muted", text: c.reward_name + (c.expires_on ? " · valid until " + c.expires_on : "") })]),
+              el("button", { class: "rf-btn", type: "button", onclick: function (e) {
+                navigator.clipboard && navigator.clipboard.writeText(c.code);
+                e.target.textContent = "Copied";
+              } }, ["Copy"])
+            ]);
+          })
+        ).concat([el("p", { class: "rf-muted", text: "Enter the code at checkout. Each code works once, only on your account." })])));
+      }
+
+      // rewards
+      if (s.rewards && s.rewards.length) {
+        var cards = s.rewards.map(function (r) {
+          var action;
+          if (s.redeem_online) {
+            action = el("button", { type: "button", disabled: r.can_redeem ? false : "disabled", onclick: function (e) {
+              if (!confirm("Use " + r.points + " points for " + r.name + "?")) return;
+              e.target.disabled = true; e.target.textContent = "Redeeming…";
+              call("redeem", { option: r.id }).then(function (out) {
+                state.message = out.ok
+                  ? { ok: true, text: "Your code " + out.reward.code + " is ready below. Use it at checkout." }
+                  : { ok: false, text: out.error || "Something went wrong." };
+                render();
+              }).catch(function () { state.message = { ok: false, text: "Something went wrong. Please try again." }; render(); });
+            } }, [r.can_redeem ? "Redeem" : (r.points - s.points) + " more points needed"]);
+          } else {
+            action = el("div", { class: "rf-muted", text: r.can_redeem ? "Contact us to redeem" : (r.points - s.points) + " more points needed" });
+          }
+          return el("div", { class: "rf-reward" }, [
+            el("strong", { text: r.name }),
+            el("div", { class: "rf-muted", text: r.description }),
+            el("div", { text: r.points + " points" }),
+            action
+          ]);
+        });
+        body.appendChild(el("div", { class: "rf-card" }, [el("h3", { text: "Redeem your points" }), el("div", { class: "rf-grid" }, cards)]));
+      }
+
+      // birthday
+      if (s.redeem_online && !s.birthday_set) {
+        var input = el("input", { type: "date", required: "required", max: new Date().toISOString().slice(0, 10) });
+        body.appendChild(el("div", { class: "rf-card" }, [
+          el("h3", { text: "Get a birthday treat" }),
+          el("p", { class: "rf-muted", text: "Tell us your birthday and we'll add bonus points every year." }),
+          el("form", { onsubmit: function (e) {
+            e.preventDefault();
+            if (!input.value) return;
+            call("birthday", { date: input.value }).then(function (out) {
+              state.message = out.ok ? { ok: true, text: "Birthday saved. 🎂" } : { ok: false, text: out.error };
+              render();
+            });
+          } }, [input, " ", el("button", { class: "rf-btn", type: "submit" }, ["Save"])])
+        ]));
+      }
+
+      // history
+      if (state.history && state.history.length) {
+        body.appendChild(el("div", { class: "rf-card" }, [
+          el("h3", { text: "Points history" }),
+          el("table", {}, [el("tbody", {}, state.history.map(function (h) {
+            return el("tr", {}, [
+              el("td", { class: "rf-muted", text: h.date }),
+              el("td", { text: h.type + (h.detail ? " · " + h.detail : "") }),
+              el("td", { class: "rf-pts", text: (h.points > 0 ? "+" : "") + h.points })
+            ]);
+          }))])
+        ]));
+      }
+    }
+
+    render();
+    // refresh live (and load history) when storefront redemption is on
+    if (!initial || initial.redeem_online) {
+      call("summary").then(function (out) { if (out.ok !== false) render(); }).catch(function () {});
+    }
+  })();
+</script>
+
+{% schema %}
+{
+  "name": "RetainFlow Loyalty",
+  "tag": "section",
+  "class": "section",
+  "settings": [
+    { "type": "text", "id": "heading", "label": "Heading", "default": "Rewards" },
+    {
+      "type": "text",
+      "id": "logged_out_text",
+      "label": "Text for signed-out visitors",
+      "default": "Sign in to see your points, your tier and the rewards you can redeem."
+    },
+    {
+      "type": "richtext",
+      "id": "earn_text",
+      "label": "How it works",
+      "default": "<p>Earn points on every purchase. Move up tiers for bigger perks, and turn your points into discount codes.</p>"
+    },
+    { "type": "color", "id": "accent", "label": "Accent color", "default": "#4f46e5" },
+    {
+      "type": "text",
+      "id": "proxy_path",
+      "label": "App Proxy path",
+      "default": "/apps/retainflow",
+      "info": "Must match the App Proxy configured for the RetainFlow app."
+    }
+  ],
+  "presets": [{ "name": "RetainFlow Loyalty" }]
+}
+{% endschema %}
