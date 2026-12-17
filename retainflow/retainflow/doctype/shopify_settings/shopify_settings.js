@@ -117,6 +117,45 @@ frappe.ui.form.on("Shopify Settings", {
 		}
 
 		frm.add_custom_button(
+			__("Register Webhooks"),
+			() => {
+				if (frm.is_dirty()) {
+					frappe.msgprint(__("Please save your changes first."));
+					return;
+				}
+				if (!frm.doc.public_site_url) {
+					frappe.msgprint(__("Set the Public Site URL first."));
+					return;
+				}
+				frm.call({
+					method: "register_webhooks",
+					doc: frm.doc,
+					freeze: true,
+					freeze_message: __("Subscribing to Shopify events..."),
+					callback(r) {
+						if (!r.exc && r.message) {
+							frappe.msgprint({
+								title: __("Webhooks"),
+								indicator: r.message.errors.length ? "orange" : "green",
+								message: frappe.utils
+									.escape_html(r.message.message)
+									.replace(/\n/g, "<br>"),
+							});
+							frm.reload_doc();
+						}
+					},
+				});
+			},
+			__("Storefront")
+		);
+
+		frm.add_custom_button(
+			__("Storefront Theme Files"),
+			() => show_storefront_files(frm),
+			__("Storefront")
+		);
+
+		frm.add_custom_button(
 			__("View Shopify Orders"),
 			() => {
 				frappe.set_route("List", "Shopify Order");
@@ -216,5 +255,44 @@ function trigger_customer_sync(frm) {
 				frm.reload_doc();
 			}
 		},
+	});
+}
+
+function show_storefront_files(frm) {
+	frm.call({ method: "get_storefront_files", doc: frm.doc }).then((r) => {
+		if (r.exc || !r.message) return;
+		const files = r.message;
+		const fields = [
+			{
+				fieldtype: "HTML",
+				options: `<p class="text-muted">${__(
+					"In Shopify admin: Online Store &rsaquo; Themes &rsaquo; &hellip; &rsaquo; Edit code. Add a new section and a new snippet with these names and paste the code. Then add the <b>RetainFlow Loyalty</b> section to a page in the theme editor."
+				)}</p>`,
+			},
+		];
+		Object.keys(files).forEach((name, i) => {
+			fields.push({
+				fieldname: `file_${i}`,
+				fieldtype: "Code",
+				label: (name.includes("badge") ? "snippets/" : "sections/") + name,
+				options: "HTML",
+				default: files[name],
+				read_only: 1,
+			});
+		});
+		const d = new frappe.ui.Dialog({
+			title: __("Storefront Theme Files"),
+			size: "extra-large",
+			fields,
+			primary_action_label: __("Copy Section Code"),
+			primary_action() {
+				frappe.utils.copy_to_clipboard(files["retainflow-loyalty.liquid"]);
+			},
+			secondary_action_label: __("Copy Badge Snippet"),
+			secondary_action() {
+				frappe.utils.copy_to_clipboard(files["retainflow-points-badge.liquid"]);
+			},
+		});
+		d.show();
 	});
 }

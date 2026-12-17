@@ -1,6 +1,7 @@
 # Copyright (c) 2026, Retainflow and Contributors
 # See license.txt
 
+import json
 from unittest.mock import patch
 
 import frappe
@@ -71,6 +72,11 @@ class IntegrationTestShopifyPush(IntegrationTestCase):
 		self.assertEqual(metafields["points"]["type"], "number_integer")
 		self.assertEqual(metafields["tier"]["value"], "Gold")
 		self.assertEqual(metafields["tier"]["namespace"], "retainflow")
+		summary = json.loads(metafields["summary"]["value"])
+		self.assertEqual(metafields["summary"]["type"], "json")
+		self.assertEqual((summary["points"], summary["tier"]), (1250, "Gold"))
+		self.assertIn("rewards", summary)
+		self.assertIn("codes", summary)
 
 		state = shopify_push.get_push_state(CUSTOMER_ID)
 		self.assertEqual(state.shopify_pushed_tier, "Gold")
@@ -96,7 +102,7 @@ class IntegrationTestShopifyPush(IntegrationTestCase):
 		self.assertIn("rf-tier-gold", fake.called("tagsRemove")[0]["tags"])
 		self.assertEqual(fake.called("metafieldsDelete")[0]["metafields"][0]["key"], "tier")
 		keys = [m["key"] for m in fake.called("metafieldsSet")[0]["metafields"]]
-		self.assertEqual(keys, ["points"])
+		self.assertEqual(sorted(keys), ["points", "summary"])
 
 	def test_rejected_push_records_error_and_retries_later(self):
 		fake = FakeShopify(user_errors=[{"field": ["tags"], "message": "Access denied"}])
@@ -126,3 +132,14 @@ class IntegrationTestShopifyPush(IntegrationTestCase):
 		):
 			shopify_push.queue_customer_push(CUSTOMER_ID)
 		enqueue.assert_not_called()
+
+	def test_summary_change_alone_triggers_push(self):
+		self.push(FakeShopify())
+		frappe.db.set_value("Shopify Customer", CUSTOMER_ID, "birthday", "1990-05-04")
+		self.assertTrue(shopify_push.needs_push(shopify_push.get_push_state(CUSTOMER_ID)))
+		fake = FakeShopify()
+		self.push(fake)
+		summary = json.loads(
+			next(m for m in fake.called("metafieldsSet")[0]["metafields"] if m["key"] == "summary")["value"]
+		)
+		self.assertTrue(summary["birthday_set"])

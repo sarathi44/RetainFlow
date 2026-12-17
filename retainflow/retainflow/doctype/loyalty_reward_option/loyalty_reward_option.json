@@ -1,0 +1,75 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "creation": "2026-12-15 12:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "reward_name",
+  "points_cost",
+  "reward_type",
+  "discount_value",
+  "minimum_order_amount",
+  "enabled"
+ ],
+ "fields": [
+  {
+   "fieldname": "reward_name",
+   "fieldtype": "Data",
+   "label": "Reward",
+   "reqd": 1,
+   "in_list_view": 1,
+   "description": "Shown to customers, e.g. $5 off"
+  },
+  {
+   "fieldname": "points_cost",
+   "fieldtype": "Int",
+   "label": "Points",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "reward_type",
+   "fieldtype": "Select",
+   "label": "Type",
+   "options": "Fixed amount off\nPercentage off\nFree shipping",
+   "default": "Fixed amount off",
+   "reqd": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "discount_value",
+   "fieldtype": "Float",
+   "label": "Value",
+   "in_list_view": 1,
+   "depends_on": "eval:doc.reward_type!='Free shipping'",
+   "description": "Amount in store currency, or percent"
+  },
+  {
+   "fieldname": "minimum_order_amount",
+   "fieldtype": "Currency",
+   "label": "Minimum Order",
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "label": "Enabled",
+   "default": "1",
+   "in_list_view": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-15 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Retainflow",
+ "name": "Loyalty Reward Option",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "istable": 1,
+ "editable_grid": 1
+}

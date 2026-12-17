@@ -1,0 +1,187 @@
+{
+ "actions": [],
+ "allow_rename": 0,
+ "creation": "2026-12-15 12:00:00.000000",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "shopify_customer",
+  "customer_name",
+  "discount_code",
+  "status",
+  "source",
+  "column_break_1",
+  "reward_name",
+  "points_cost",
+  "reward_type",
+  "discount_value",
+  "minimum_order_amount",
+  "dates_section",
+  "issued_on",
+  "expires_on",
+  "column_break_2",
+  "used_on",
+  "used_in_order",
+  "shopify_section",
+  "shopify_discount_id",
+  "error"
+ ],
+ "fields": [
+  {
+   "fieldname": "shopify_customer",
+   "fieldtype": "Link",
+   "label": "Shopify Customer",
+   "options": "Shopify Customer",
+   "reqd": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "customer_name",
+   "fieldtype": "Data",
+   "label": "Customer Name",
+   "fetch_from": "shopify_customer.customer_name",
+   "read_only": 1
+  },
+  {
+   "fieldname": "discount_code",
+   "fieldtype": "Data",
+   "label": "Discount Code",
+   "read_only": 1,
+   "in_list_view": 1,
+   "unique": 1
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "Pending\nIssued\nUsed\nExpired\nCancelled\nFailed",
+   "default": "Pending",
+   "read_only": 1,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "source",
+   "fieldtype": "Select",
+   "label": "Redeemed From",
+   "options": "Storefront\nMerchant",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "reward_name",
+   "fieldtype": "Data",
+   "label": "Reward",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "points_cost",
+   "fieldtype": "Int",
+   "label": "Points",
+   "read_only": 1
+  },
+  {
+   "fieldname": "reward_type",
+   "fieldtype": "Data",
+   "label": "Type",
+   "read_only": 1
+  },
+  {
+   "fieldname": "discount_value",
+   "fieldtype": "Float",
+   "label": "Value",
+   "read_only": 1
+  },
+  {
+   "fieldname": "minimum_order_amount",
+   "fieldtype": "Float",
+   "label": "Minimum Order",
+   "read_only": 1
+  },
+  {
+   "fieldname": "dates_section",
+   "fieldtype": "Section Break",
+   "label": "Validity & Use"
+  },
+  {
+   "fieldname": "issued_on",
+   "fieldtype": "Datetime",
+   "label": "Issued On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "expires_on",
+   "fieldtype": "Date",
+   "label": "Expires On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_2",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "used_on",
+   "fieldtype": "Datetime",
+   "label": "Used On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "used_in_order",
+   "fieldtype": "Link",
+   "label": "Used In Order",
+   "options": "Shopify Order",
+   "read_only": 1
+  },
+  {
+   "fieldname": "shopify_section",
+   "fieldtype": "Section Break",
+   "label": "Shopify",
+   "collapsible": 1
+  },
+  {
+   "fieldname": "shopify_discount_id",
+   "fieldtype": "Data",
+   "label": "Shopify Discount ID",
+   "read_only": 1
+  },
+  {
+   "fieldname": "error",
+   "fieldtype": "Small Text",
+   "label": "Error",
+   "read_only": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-15 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Retainflow",
+ "name": "Loyalty Reward",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "read": 1,
+   "write": 1,
+   "report": 1,
+   "export": 1,
+   "print": 1,
+   "email": 1,
+   "share": 1,
+   "role": "System Manager"
+  }
+ ],
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "autoname": "hash",
+ "title_field": "discount_code",
+ "show_title_field_in_link": 1,
+ "in_create": 1,
+ "track_changes": 1
+}

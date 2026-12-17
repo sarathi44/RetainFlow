@@ -131,3 +131,144 @@ def delete_metafields(owner_gid: str, namespace: str, keys: list[str]):
 	if keys:
 		metafields = [{"ownerId": owner_gid, "namespace": namespace, "key": key} for key in keys]
 		mutate(METAFIELDS_DELETE, {"metafields": metafields}, "metafieldsDelete")
+
+
+# --- Discount codes (rewards) ---
+
+DISCOUNT_CODE_BASIC_CREATE = """
+mutation discountCodeBasicCreate($basicCodeDiscount: DiscountCodeBasicInput!) {
+	discountCodeBasicCreate(basicCodeDiscount: $basicCodeDiscount) {
+		codeDiscountNode { id }
+		userErrors { field message }
+	}
+}
+"""
+
+DISCOUNT_CODE_FREE_SHIPPING_CREATE = """
+mutation discountCodeFreeShippingCreate($freeShippingCodeDiscount: DiscountCodeFreeShippingInput!) {
+	discountCodeFreeShippingCreate(freeShippingCodeDiscount: $freeShippingCodeDiscount) {
+		codeDiscountNode { id }
+		userErrors { field message }
+	}
+}
+"""
+
+DISCOUNT_CODE_DEACTIVATE = """
+mutation discountCodeDeactivate($id: ID!) {
+	discountCodeDeactivate(id: $id) {
+		codeDiscountNode { id }
+		userErrors { field message }
+	}
+}
+"""
+
+
+def create_customer_discount(
+	customer_id: str,
+	code: str,
+	title: str,
+	reward_type: str,
+	value: float,
+	minimum_order: float,
+	starts_at: str,
+	ends_at: str | None,
+) -> str:
+	"""
+	Create a single-use discount code that only this customer can use and
+	return its id. reward_type: Fixed amount off / Percentage off / Free shipping.
+	"""
+	common = {
+		"title": title,
+		"code": code,
+		"startsAt": starts_at,
+		"endsAt": ends_at,
+		"usageLimit": 1,
+		"appliesOncePerCustomer": True,
+		"context": {"customers": {"add": [customer_gid(customer_id)]}},
+	}
+	if minimum_order and minimum_order > 0:
+		common["minimumRequirement"] = {"subtotal": {"greaterThanOrEqualToSubtotal": f"{minimum_order:.2f}"}}
+
+	if reward_type == "Free shipping":
+		discount = {
+			**common,
+			"destination": {"all": True},
+			"combinesWith": {"orderDiscounts": True, "productDiscounts": True},
+		}
+		result = mutate(
+			DISCOUNT_CODE_FREE_SHIPPING_CREATE,
+			{"freeShippingCodeDiscount": discount},
+			"discountCodeFreeShippingCreate",
+		)
+	else:
+		if reward_type == "Percentage off":
+			discount_value = {"percentage": round(value / 100.0, 4)}
+		else:
+			discount_value = {"discountAmount": {"amount": f"{value:.2f}", "appliesOnEachItem": False}}
+		discount = {
+			**common,
+			"customerGets": {"value": discount_value, "items": {"all": True}},
+			"combinesWith": {"orderDiscounts": False, "productDiscounts": True, "shippingDiscounts": True},
+		}
+		result = mutate(
+			DISCOUNT_CODE_BASIC_CREATE, {"basicCodeDiscount": discount}, "discountCodeBasicCreate"
+		)
+	return result["codeDiscountNode"]["id"]
+
+
+def deactivate_discount(discount_id: str):
+	mutate(DISCOUNT_CODE_DEACTIVATE, {"id": discount_id}, "discountCodeDeactivate")
+
+
+# --- Webhooks ---
+
+WEBHOOK_CREATE = """
+mutation webhookSubscriptionCreate($topic: WebhookSubscriptionTopic!, $sub: WebhookSubscriptionInput!) {
+	webhookSubscriptionCreate(topic: $topic, webhookSubscription: $sub) {
+		webhookSubscription { id }
+		userErrors { field message }
+	}
+}
+"""
+
+WEBHOOK_DELETE = """
+mutation webhookSubscriptionDelete($id: ID!) {
+	webhookSubscriptionDelete(id: $id) {
+		deletedWebhookSubscriptionId
+		userErrors { field message }
+	}
+}
+"""
+
+WEBHOOK_LIST = """
+{
+	webhookSubscriptions(first: 100) {
+		edges { node { id topic uri } }
+	}
+}
+"""
+
+
+def list_webhooks() -> list[dict]:
+	edges = graphql(WEBHOOK_LIST)["webhookSubscriptions"]["edges"]
+	return [
+		{
+			"id": e["node"]["id"],
+			"topic": e["node"]["topic"],
+			"uri": e["node"].get("uri"),
+		}
+		for e in edges
+	]
+
+
+def create_webhook(topic: str, uri: str) -> str:
+	result = mutate(
+		WEBHOOK_CREATE,
+		{"topic": topic, "sub": {"uri": uri, "format": "JSON"}},
+		"webhookSubscriptionCreate",
+	)
+	return result["webhookSubscription"]["id"]
+
+
+def delete_webhook(webhook_id: str):
+	mutate(WEBHOOK_DELETE, {"id": webhook_id}, "webhookSubscriptionDelete")

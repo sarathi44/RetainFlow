@@ -2,9 +2,13 @@
  "charts": [
   {
    "chart_name": "Shopify Orders Trend"
+  },
+  {
+   "chart_name": "Loyalty Points Earned",
+   "label": "Loyalty Points Earned"
   }
  ],
- "content": "[{\"id\": \"hdr1\", \"type\": \"header\", \"data\": {\"text\": \"Shopify Admin Dashboard\", \"level\": 3, \"col\": 12}}, {\"id\": \"sc1\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Shopify Orders\", \"col\": 4}}, {\"id\": \"sc2\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Shopify Settings\", \"col\": 4}}, {\"id\": \"sp1\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"nc1\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Shopify Total Orders\", \"col\": 3}}, {\"id\": \"nc2\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Shopify Total Revenue\", \"col\": 3}}, {\"id\": \"nc3\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Shopify Pending Orders\", \"col\": 3}}, {\"id\": \"nc4\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Shopify Fulfilled Orders\", \"col\": 3}}, {\"id\": \"sp2\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"ch1\", \"type\": \"chart\", \"data\": {\"chart_name\": \"Shopify Orders Trend\", \"col\": 8}}, {\"id\": \"ql1\", \"type\": \"quick_list\", \"data\": {\"quick_list_name\": \"Shopify Order\", \"col\": 4}}, {\"id\": \"sp3\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"c1\", \"type\": \"card\", \"data\": {\"card_name\": \"Shopify Integration\", \"col\": 6}}]",
+ "content": "[{\"id\": \"hdr1\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>Loyalty</b></span>\", \"col\": 12}}, {\"id\": \"sc3\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Customers\", \"col\": 3}}, {\"id\": \"sc4\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Loyalty Settings\", \"col\": 3}}, {\"id\": \"sc1\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Shopify Orders\", \"col\": 3}}, {\"id\": \"sc2\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Shopify Settings\", \"col\": 3}}, {\"id\": \"lnc1\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Loyalty Members\", \"col\": 3}}, {\"id\": \"lnc2\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Points Outstanding\", \"col\": 3}}, {\"id\": \"lnc3\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Points Redeemed\", \"col\": 3}}, {\"id\": \"lnc4\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Reward Codes Used\", \"col\": 3}}, {\"id\": \"lch1\", \"type\": \"chart\", \"data\": {\"chart_name\": \"Loyalty Points Earned\", \"col\": 12}}, {\"id\": \"hdr2\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>Shopify Store</b></span>\", \"col\": 12}}, {\"id\": \"nc1\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Shopify Total Orders\", \"col\": 3}}, {\"id\": \"nc2\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Shopify Total Revenue\", \"col\": 3}}, {\"id\": \"nc3\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Shopify Pending Orders\", \"col\": 3}}, {\"id\": \"nc4\", \"type\": \"number_card\", \"data\": {\"number_card_name\": \"Shopify Fulfilled Orders\", \"col\": 3}}, {\"id\": \"ch1\", \"type\": \"chart\", \"data\": {\"chart_name\": \"Shopify Orders Trend\", \"col\": 8}}, {\"id\": \"ql1\", \"type\": \"quick_list\", \"data\": {\"quick_list_name\": \"Shopify Order\", \"col\": 4}}, {\"id\": \"c2\", \"type\": \"card\", \"data\": {\"card_name\": \"Loyalty\", \"col\": 6}}, {\"id\": \"c1\", \"type\": \"card\", \"data\": {\"card_name\": \"Shopify Integration\", \"col\": 6}}]",
  "creation": "2026-10-12 11:56:37.814939",
  "custom_blocks": [],
  "docstatus": 0,
@@ -21,7 +25,7 @@
    "hidden": 0,
    "is_query_report": 0,
    "label": "Shopify Integration",
-   "link_count": 5,
+   "link_count": 3,
    "link_type": "DocType",
    "onboard": 0,
    "type": "Card Break"
@@ -49,6 +53,35 @@
   {
    "hidden": 0,
    "is_query_report": 0,
+   "label": "Sync Logs",
+   "link_count": 0,
+   "link_to": "Shopify Sync Log",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Loyalty",
+   "link_count": 6,
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Shopify Customers",
+   "link_count": 0,
+   "link_to": "Shopify Customer",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
    "label": "Loyalty Settings",
    "link_count": 0,
    "link_to": "Loyalty Settings",
@@ -69,15 +102,35 @@
   {
    "hidden": 0,
    "is_query_report": 0,
-   "label": "Loyalty Points Entry",
+   "label": "Points History",
    "link_count": 0,
    "link_to": "Loyalty Points Entry",
    "link_type": "DocType",
    "onboard": 0,
    "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Reward Codes",
+   "link_count": 0,
+   "link_to": "Loyalty Reward",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Email Templates",
+   "link_count": 0,
+   "link_to": "Email Template",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
   }
  ],
- "modified": "2026-10-12 11:56:37.814939",
+ "modified": "2026-12-15 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Retainflow",
  "name": "Retainflow",
@@ -93,6 +146,22 @@
   },
   {
    "number_card_name": "Shopify Fulfilled Orders"
+  },
+  {
+   "number_card_name": "Loyalty Members",
+   "label": "Loyalty Members"
+  },
+  {
+   "number_card_name": "Points Outstanding",
+   "label": "Points Outstanding"
+  },
+  {
+   "number_card_name": "Points Redeemed",
+   "label": "Points Redeemed"
+  },
+  {
+   "number_card_name": "Reward Codes Used",
+   "label": "Reward Codes Used"
   }
  ],
  "owner": "Administrator",
@@ -119,6 +188,20 @@
    "doc_view": "",
    "label": "Shopify Settings",
    "link_to": "Shopify Settings",
+   "type": "DocType"
+  },
+  {
+   "color": "Purple",
+   "doc_view": "List",
+   "label": "Customers",
+   "link_to": "Shopify Customer",
+   "type": "DocType"
+  },
+  {
+   "color": "Orange",
+   "doc_view": "",
+   "label": "Loyalty Settings",
+   "link_to": "Loyalty Settings",
    "type": "DocType"
   }
  ],

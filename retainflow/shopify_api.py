@@ -7,9 +7,10 @@ import frappe
 import requests
 from frappe.utils import flt, get_datetime, get_system_timezone, now_datetime
 
-from retainflow.loyalty import link_orders_to_customer
+from retainflow.loyalty import link_orders_to_customer, muted_notifications
 
-DEFAULT_API_VERSION = "2024-10"
+# keep within Shopify's supported window (each version is supported for about a year)
+DEFAULT_API_VERSION = "2026-10"
 # re-read a little before the last sync so records changed mid-sync are not missed
 SYNC_OVERLAP = timedelta(minutes=10)
 
@@ -131,8 +132,8 @@ def changed_since(last_sync) -> str | None:
 
 def fetch_shopify_records(endpoint: str, headers: dict, params: dict, key: str, label: str) -> list[dict]:
 	"""
-	GETs a Shopify list endpoint. With `updated_at_min` in params every page is
-	followed (cursor pagination via the Link header); otherwise one page is read.
+	GETs a Shopify list endpoint and follows every page (cursor pagination via
+	the Link header), so a first sync imports the store's whole history.
 	"""
 	records = []
 	url, page_params = endpoint, params
@@ -148,8 +149,6 @@ def fetch_shopify_records(endpoint: str, headers: dict, params: dict, key: str, 
 			)
 
 		records.extend(response.json().get(key, []))
-		if not params.get("updated_at_min"):
-			break
 		# the next-page URL already carries its cursor and limit
 		url, page_params = response.links.get("next", {}).get("url"), None
 
@@ -172,7 +171,7 @@ def fetch_shopify_orders(
 	access_token = get_access_token(shop_url, client_id, client_secret)
 	clean_url = clean_shopify_url(shop_url)
 	endpoint = f"https://{clean_url}/admin/api/{api_version}/orders.json"
-	params = {"status": status, "limit": 250 if updated_at_min else min(limit, 250)}
+	params = {"status": status, "limit": 250}
 	if updated_at_min:
 		params["updated_at_min"] = updated_at_min
 
@@ -185,27 +184,20 @@ def fetch_shopify_products(
 	client_secret: str,
 	api_version: str = DEFAULT_API_VERSION,
 	limit: int = 50,
+	updated_at_min: str | None = None,
 ) -> list[dict]:
 	"""
-	Fetches products (with variants and images inline) from Shopify
-	using client credentials.
+	Fetches products (with variants and images inline) from Shopify using
+	client credentials: every product, or those changed since `updated_at_min`.
 	"""
 	access_token = get_access_token(shop_url, client_id, client_secret)
 	clean_url = clean_shopify_url(shop_url)
 	endpoint = f"https://{clean_url}/admin/api/{api_version}/products.json"
-	headers = get_shopify_headers(access_token)
-	params = {"limit": min(limit, 250)}
+	params = {"limit": 250}
+	if updated_at_min:
+		params["updated_at_min"] = updated_at_min
 
-	try:
-		response = requests.get(endpoint, headers=headers, params=params, timeout=25)
-	except requests.RequestException as e:
-		frappe.throw(f"Error fetching products from Shopify: {e!s}")
-
-	if response.status_code != 200:
-		frappe.throw(f"Shopify Products API returned error {response.status_code}: {response.text}")
-
-	data = response.json()
-	return data.get("products", [])
+	return fetch_shopify_records(endpoint, get_shopify_headers(access_token), params, "products", "products")
 
 
 def fetch_shopify_customers(
@@ -224,13 +216,52 @@ def fetch_shopify_customers(
 	access_token = get_access_token(shop_url, client_id, client_secret)
 	clean_url = clean_shopify_url(shop_url)
 	endpoint = f"https://{clean_url}/admin/api/{api_version}/customers.json"
-	params = {"limit": 250 if updated_at_min else min(limit, 250)}
+	params = {"limit": 250}
 	if updated_at_min:
 		params["updated_at_min"] = updated_at_min
 
 	return fetch_shopify_records(
 		endpoint, get_shopify_headers(access_token), params, "customers", "customers"
 	)
+
+
+def fetch_single_record(resource: str, record_id: str) -> dict | None:
+	"""GET one order or customer (REST shape, as the sync expects), or None if it does not exist."""
+	shop_url, client_id, client_secret = get_configured_credentials()
+	access_token = get_access_token(shop_url, client_id, client_secret)
+	endpoint = (
+		f"https://{clean_shopify_url(shop_url)}/admin/api/{DEFAULT_API_VERSION}/{resource}s/{record_id}.json"
+	)
+	try:
+		response = requests.get(endpoint, headers=get_shopify_headers(access_token), timeout=25)
+	except requests.RequestException as e:
+		frappe.throw(f"Error fetching {resource} {record_id} from Shopify: {e!s}")
+	if response.status_code == 404:
+		return None
+	if response.status_code != 200:
+		frappe.throw(
+			f"Shopify returned error {response.status_code} for {resource} {record_id}: {response.text}"
+		)
+	return response.json().get(resource)
+
+
+def sync_order_by_id(order_id: str) -> str | None:
+	"""Fetch one order from Shopify and sync it (its customer first, so it can earn)."""
+	order = fetch_single_record("order", order_id)
+	if not order:
+		return None
+	shop_url = get_configured_credentials()[0]
+	customer_id = str((order.get("customer") or {}).get("id") or "")
+	if customer_id and not frappe.db.exists("Shopify Customer", customer_id):
+		sync_customer_by_id(customer_id)
+	return sync_single_order(order, shop_url)
+
+
+def sync_customer_by_id(customer_id: str) -> str | None:
+	customer = fetch_single_record("customer", customer_id)
+	if not customer:
+		return None
+	return sync_single_customer(customer, get_configured_credentials()[0])
 
 
 def format_variant_option_values(variant: dict) -> str:
@@ -324,6 +355,7 @@ def sync_products(limit: int = 50) -> dict:
 			client_secret=client_secret,
 			api_version=DEFAULT_API_VERSION,
 			limit=sync_limit,
+			updated_at_min=changed_since(settings.last_product_sync_time),
 		)
 		synced_count = 0
 		for product_data in products:
@@ -457,9 +489,10 @@ def sync_customers(limit: int = 50) -> dict:
 			updated_at_min=changed_since(settings.last_customer_sync_time),
 		)
 		synced_count = 0
-		for customer_data in customers:
-			sync_single_customer(customer_data, shop_url)
-			synced_count += 1
+		with muted_notifications():
+			for customer_data in customers:
+				sync_single_customer(customer_data, shop_url)
+				synced_count += 1
 
 		frappe.db.commit()
 
@@ -650,6 +683,9 @@ def sync_single_order(order_data: dict, shop_url: str) -> str:
 	)
 	order_doc.total_tax = flt(order_data.get("total_tax"))
 	order_doc.total_discounts = flt(order_data.get("total_discounts"))
+	order_doc.discount_codes = ", ".join(
+		(d.get("code") or "").strip() for d in order_data.get("discount_codes") or [] if d.get("code")
+	)
 	order_doc.total_shipping = flt(
 		order_data.get("total_shipping_price_set", {}).get("shop_money", {}).get("amount") or 0.0
 	)
@@ -710,8 +746,13 @@ def sync_orders(limit: int = 50) -> dict:
 			updated_at_min=changed_since(settings.last_sync_time),
 		)
 		synced_count = 0
+		first_import = not settings.last_sync_time
 		for order_data in orders:
-			sync_single_order(order_data, shop_url)
+			if first_import:
+				with muted_notifications():
+					sync_single_order(order_data, shop_url)
+			else:
+				sync_single_order(order_data, shop_url)
 			synced_count += 1
 
 		frappe.db.commit()

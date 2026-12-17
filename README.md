@@ -1,6 +1,16 @@
 ### Retainflow
 
-Retainflow Shopify Integration
+Loyalty program for Shopify stores, run from Frappe by the merchant.
+
+- Syncs customers, orders and products from Shopify (webhooks plus scheduled sync).
+- Points on paid orders, adjusted automatically on refunds and cancellations.
+- VIP tiers with multipliers and perks, requalification and grace periods.
+- Points redeemed for single-use, customer-locked Shopify discount codes.
+- Birthday bonus, manual adjustments, and customer emails.
+- Shoppers see everything on the storefront through a theme section, customer
+  metafields and the Shopify App Proxy. Shoppers never log into Frappe.
+
+Setup and test guide: [docs/store-setup-and-testing.md](docs/store-setup-and-testing.md)
 
 ### Installation
 
